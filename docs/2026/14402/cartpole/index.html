@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CartPole チャレンジ</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE occasion (授業の導入ゲーム)、スライドと同じ落ち着いたテック調
+   IDEA Gymnasium の CartPole-v1 をそのまま手で操作する
+   PICTURE 方眼の上を走るネオン線画のカートと棒。それだけ
+   COLOUR 深いネイビー、シアン（棒）、アンバー→コーラル（危ない）、グリーン（クリア）
+   TYPE IBM Plex Sans JP ＋ IBM Plex Mono（数値）
+   LAYOUT 1画面：タイトル1行→大きなステージ→左右ボタン */
+:root{color-scheme:dark;--bg:#0A0F1E;--sf:#10182E;--sf2:#172140;--line:#26314F;--ink:#D5DEEF;--hi:#fff;--mut:#8D9BBA;--cy:#22D3EE;--vi:#A78BFA;--gr:#34D399;--rd:#FB7185}
+*{box-sizing:border-box;min-width:0}
+html,body{background:var(--bg);height:100%}
+body{color:var(--ink);font:16px/1.5 "IBM Plex Sans JP","Hiragino Sans","Noto Sans JP",sans-serif;margin:0;overflow-x:clip}
+.wrap{max-width:980px;margin:0 auto;min-height:100%;display:flex;flex-direction:column;gap:12px;padding-block:20px;padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
+.num{font-family:"IBM Plex Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums}
+header{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:10px 20px}
+.spd{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--mut)}
+.seg{display:flex;gap:4px;background:var(--sf);border:1px solid var(--line);border-radius:8px;padding:4px}
+.seg button{font:600 14px "IBM Plex Mono",monospace;color:var(--mut);background:none;border:0;border-radius:5px;padding:6px 12px;min-height:38px;min-width:52px;cursor:pointer}
+.seg button:hover{color:var(--hi)}
+.seg button[aria-pressed=true]{background:var(--sf2);color:var(--hi);box-shadow:inset 0 -2px 0 var(--cy)}
+.seg button:focus-visible{outline:2px solid var(--cy);outline-offset:2px}
+h1{margin:0;font-size:clamp(28px,4vw,40px);line-height:1.1;letter-spacing:-.02em;color:var(--hi)}
+header p{margin:0;color:var(--mut)}
+header b{color:var(--ink);font-weight:500}
+.fig{position:relative;flex:1;min-height:320px;max-height:560px;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.fig canvas{position:absolute;inset:0;width:100%;height:100%}
+.prog{position:absolute;left:0;top:0;height:4px;width:0;background:var(--cy)}
+.hud{position:absolute;top:14px;line-height:1}
+.hud.l{left:18px}.hud.r{right:18px;text-align:right}
+.hud .num{font-size:clamp(40px,6vw,60px);font-weight:600;color:var(--hi)}
+.hud.r .num{font-size:clamp(24px,3.4vw,32px);color:var(--mut)}
+.hud small{display:block;margin-top:6px;font-size:13px;color:var(--mut)}
+.msg{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);width:min(92%,460px);display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;background:rgba(16,24,46,.94);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.msg.ok{border-color:var(--gr)}.msg.ng{border-color:var(--rd)}
+.msg p{margin:0}
+.msg p b{display:block;color:var(--hi);font-size:20px}
+.msg button{font:inherit;font-weight:700;font-size:16px;color:var(--bg);background:var(--cy);border:0;border-radius:8px;padding:10px 28px;min-height:46px;cursor:pointer}
+.msg button:hover{background:#67e8f9}
+.msg button:focus-visible,.pad button:focus-visible{outline:2px solid var(--cy);outline-offset:2px}
+.pad{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.pad button{font:inherit;font-size:20px;font-weight:700;color:var(--hi);background:var(--sf);border:1px solid var(--line);border-radius:12px;min-height:72px;cursor:pointer;user-select:none;-webkit-user-select:none;touch-action:none}
+.pad button.on{background:var(--sf2);border-color:var(--vi);color:var(--vi)}
+.keys{margin:0;font-size:13px;color:var(--mut);text-align:center}
+kbd{font:500 12px "IBM Plex Mono",monospace;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:1px 6px;color:var(--ink)}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header>
+    <div>
+      <h1>CartPole チャレンジ</h1>
+      <p>棒を倒さずに <b>500 ステップ</b>耐えればクリア（1× なら 10 秒）</p>
+    </div>
+    <div class="spd"><span>スピード</span><div class="seg" id="speeds" aria-label="スピード"></div></div>
+  </header>
+  <div class="fig" id="fig">
+    <canvas id="cv" aria-label="CartPole の画面"></canvas>
+    <div class="prog" id="prog"></div>
+    <div class="hud l"><span class="num" id="steps">0</span><small>ステップ</small></div>
+    <div class="hud r"><span class="num" id="best">0</span><small>ベスト</small></div>
+    <div class="msg" id="msg"><p id="msgText"></p><button id="go" type="button">スタート</button></div>
+  </div>
+  <div class="pad">
+    <button type="button" id="bl" aria-label="左に押す">←</button>
+    <button type="button" id="br" aria-label="右に押す">→</button>
+  </div>
+  <p class="keys"><kbd>←</kbd> <kbd>→</kbd> で押す・<kbd>Space</kbd> でスタート</p>
+</div>
+
+<script>
+{
+const G=9.8,MC=1.0,MP=0.1,TM=MC+MP,LEN=0.5,PML=MP*LEN,FORCE=10,TAU=0.02;
+const TH_LIM=12*2*Math.PI/360,X_LIM=2.4,MAX=500,STOP=2.6;
+let hitAng=Math.PI/2;
+const C={bg:'#0A0F1E',grid:'#141D38',line:'#26314F',mut:'#8D9BBA',ink:'#D5DEEF',cy:'#22D3EE',vi:'#A78BFA',am:'#FBBF24',rd:'#FB7185',sf2:'#172140'};
+const $=id=>document.getElementById(id);
+const cv=$('cv'),ctx=cv.getContext('2d'),fig=$('fig');
+let S={x:0.3,xd:0,th:0.08,thd:0},steps=0,best=0,phase='idle',acc=0,act=0,why='';
+const keys={l:false,r:false};
+const SPEEDS=[0.25,0.5,0.75,1];
+let speed=1;
+function renderSpeeds(){$('speeds').innerHTML=SPEEDS.map(v=>`<button type="button" data-s="${v}" aria-pressed="${v===speed}">${v}×</button>`).join('')}
+$('speeds').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;speed=+b.dataset.s;renderSpeeds();b.blur()});
+
+function reset(){const u=()=>Math.random()*0.1-0.05;S={x:u(),xd:u(),th:u(),thd:u()};steps=0;acc=0;act=0;why=''}
+function physics(f){
+  const c=Math.cos(S.th),s=Math.sin(S.th);
+  const t=(f+PML*S.thd*S.thd*s)/TM;
+  const tha=(G*s-c*t)/(LEN*(4/3-MP*c*c/TM));
+  const xa=t-PML*tha*c/TM;
+  S.x+=TAU*S.xd;S.xd+=TAU*xa;S.th+=TAU*S.thd;S.thd+=TAU*tha;
+}
+function tick(){
+  act=keys.l&&!keys.r?-1:keys.r&&!keys.l?1:0;
+  physics(act*FORCE);steps++;
+  if(Math.abs(S.th)>TH_LIM)finish('pole');
+  else if(Math.abs(S.x)>X_LIM)finish('edge');
+  else if(steps>=MAX)finish('clear');
+}
+// 終了後は何も押さずに物理を続け、棒が床に着くまで倒れる様子を見せる
+function fallTick(){
+  physics(0);
+  if(Math.abs(S.x)>STOP){S.x=Math.sign(S.x)*STOP;S.xd=0}
+  if(Math.abs(S.th)>=hitAng){S.th=Math.sign(S.th)*hitAng;S.thd=0;phase='done';showMsg()}
+}
+function finish(r){why=r;act=0;best=Math.max(best,steps);phase=r==='clear'?'done':'fall';showMsg()}
+function start(){reset();phase='run';showMsg()}
+function showMsg(){
+  const m=$('msg'),t=$('msgText');
+  m.className='msg';m.hidden=phase==='run'||phase==='fall';
+  if(phase==='idle'){t.innerHTML='<b>準備はいい？</b>棒が傾いた方へカートを押そう';$('go').textContent='スタート'}
+  else if(phase==='done'){
+    if(why==='clear'){m.classList.add('ok');t.innerHTML='<b>クリア！</b>10 秒間バランスできました'}
+    else{m.classList.add('ng');t.innerHTML='<b>'+steps+' ステップ</b>'+(why==='pole'?'棒が倒れた':'カートが端から出た')}
+    $('go').textContent='もう一回';
+  }
+}
+
+let W=0,H=0;
+function size(){const d=window.devicePixelRatio||1;W=fig.clientWidth;H=fig.clientHeight;cv.width=W*d;cv.height=H*d;ctx.setTransform(d,0,0,d,0,0)}
+const ro=new ResizeObserver(size);ro.observe(fig);
+function mix(a,b,t){const p=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));const A=p(a),B=p(b);return 'rgb('+A.map((v,i)=>Math.round(v+(B[i]-v)*t)).join(',')+')'}
+function draw(){
+  if(!W)return;
+  ctx.fillStyle=C.bg;ctx.fillRect(0,0,W,H);
+  ctx.strokeStyle=C.grid;ctx.lineWidth=1;ctx.beginPath();
+  for(let x=(W/2)%24;x<W;x+=24){ctx.moveTo(x+.5,0);ctx.lineTo(x+.5,H)}
+  for(let y=0;y<H;y+=24){ctx.moveTo(0,y+.5);ctx.lineTo(W,y+.5)}
+  ctx.stroke();
+  const gy=Math.round(Math.min(H*0.68,H-130)),sc=Math.min(W/(2*X_LIM*1.2),(gy-90)/1.35),cx=W/2,X=v=>cx+v*sc;
+  // 端の外側
+  ctx.fillStyle='rgba(251,113,133,0.10)';
+  ctx.fillRect(0,0,X(-X_LIM),gy);ctx.fillRect(X(X_LIM),0,W-X(X_LIM),gy);
+  // レール
+  ctx.strokeStyle=C.line;ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(0,gy);ctx.lineTo(W,gy);ctx.stroke();
+  ctx.fillStyle=C.line;[-1,1].forEach(k=>ctx.fillRect(X(k*(STOP+0.2))-(k<0?6:0),gy-26,6,26));
+  // カート
+  const cw=0.4*sc,ch=Math.max(18,0.24*sc),px=X(S.x),top=gy-ch-8,py=top+4,wr=Math.max(5,ch*0.22);
+  ctx.fillStyle=C.sf2;ctx.strokeStyle=C.cy;ctx.lineWidth=2;
+  ctx.beginPath();ctx.roundRect(px-cw/2,top,cw,ch,4);ctx.fill();ctx.stroke();
+  [-1,1].forEach(k=>{ctx.beginPath();ctx.arc(px+k*cw*0.3,gy-wr+1,wr,0,7);ctx.fillStyle=C.bg;ctx.fill();ctx.stroke()});
+  // 押している向き
+  if(act&&phase==='run'){
+    const ax=px+act*(cw/2+10),ay=top+ch/2,len=Math.max(26,cw*0.55);
+    ctx.strokeStyle=C.vi;ctx.fillStyle=C.vi;ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(ax+act*len,ay);ctx.lineTo(ax+act*8,ay);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(ax,ay);ctx.lineTo(ax+act*12,ay-8);ctx.lineTo(ax+act*12,ay+8);ctx.closePath();ctx.fill();
+  }
+  // 棒
+  const pl=2*LEN*sc,r=Math.min(1,Math.abs(S.th)/TH_LIM);
+  hitAng=Math.PI/2+Math.asin(Math.min(1,(gy-py)/pl));
+  const col=why==='pole'?C.rd:r<0.5?mix(C.cy,C.am,r*2):mix(C.am,C.rd,(r-0.5)*2);
+  ctx.save();ctx.shadowColor=col;ctx.shadowBlur=16;ctx.strokeStyle=col;ctx.lineCap='round';ctx.lineWidth=Math.max(7,0.07*sc);
+  ctx.beginPath();ctx.moveTo(px,py);ctx.lineTo(px+Math.sin(S.th)*pl,py-Math.cos(S.th)*pl);ctx.stroke();ctx.restore();
+  ctx.fillStyle=C.bg;ctx.strokeStyle=C.ink;ctx.lineWidth=2;ctx.beginPath();ctx.arc(px,py,Math.max(5,0.035*sc),0,7);ctx.fill();ctx.stroke();
+  $('steps').textContent=steps;$('best').textContent=best;
+  const pg=$('prog');pg.style.width=(steps/MAX*100)+'%';pg.style.background=why==='clear'?'#34D399':C.cy;
+  $('bl').classList.toggle('on',keys.l);$('br').classList.toggle('on',keys.r);
+}
+
+$('go').addEventListener('click',start);
+const KL=['ArrowLeft','a','A'],KR=['ArrowRight','d','D'];
+addEventListener('keydown',e=>{
+  if(KL.includes(e.key)){keys.l=true;e.preventDefault()}
+  else if(KR.includes(e.key)){keys.r=true;e.preventDefault()}
+  else if(e.key===' '){e.preventDefault();if(phase==='idle'||phase==='done')start()}
+});
+addEventListener('keyup',e=>{if(KL.includes(e.key))keys.l=false;if(KR.includes(e.key))keys.r=false});
+addEventListener('blur',()=>{keys.l=keys.r=false});
+[['bl','l'],['br','r']].forEach(([id,k])=>{const b=$(id);
+  b.addEventListener('pointerdown',e=>{e.preventDefault();keys[k]=true;if(phase==='idle'||phase==='done')start()});
+  ['pointerup','pointerleave','pointercancel'].forEach(t=>b.addEventListener(t,()=>{keys[k]=false}));
+  b.addEventListener('contextmenu',e=>e.preventDefault());
+});
+
+let prev=0;
+function frame(t){
+  const dt=Math.min(0.1,(t-(prev||t))/1000);prev=t;
+  if(phase==='run'){acc+=dt*speed;while(acc>=TAU&&phase==='run'){acc-=TAU;tick()}}
+  if(phase==='fall'){acc+=dt*speed;while(acc>=TAU&&phase==='fall'){acc-=TAU;fallTick()}}
+  draw();requestAnimationFrame(frame);
+}
+function boot(data){
+  if(data&&typeof data.best==='number')best=data.best;
+  if(data&&SPEEDS.includes(data.speed))speed=data.speed;
+  renderSpeeds();size();showMsg();requestAnimationFrame(frame);
+}
+window.claude?.hot?.snapshot?.(()=>({best,speed}));
+window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>
